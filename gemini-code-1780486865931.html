@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>旺达食品点单系统</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; background: #f6f7f9; color: #1f2933;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+    }
+    .page { width: 100%; max-width: 480px; min-height: 100vh; margin: 0 auto; padding: 12px 12px 96px; display: none; }
+    .notice { padding: 12px 14px; border: 1px solid #e5e8ed; border-radius: 8px; background: #fff; }
+    .notice-title { margin: 0 0 6px; color: #111827; font-size: 15px; font-weight: 700; }
+    .notice-text { margin: 0; color: #667085; font-size: 13px; line-height: 1.5; }
+    .goods-list { margin-top: 12px; }
+    .goods-item {
+      display: grid; grid-template-columns: minmax(0, 1fr) 132px; gap: 12px;
+      align-items: center; min-height: 74px; margin-bottom: 10px; padding: 14px;
+      border: 1px solid #e5e8ed; border-radius: 8px; background: #fff;
+    }
+    .goods-name { margin: 0 0 7px; color: #111827; font-size: 16px; font-weight: 700; }
+    .goods-price { color: #667085; font-size: 13px; }
+    .weight-field { display: flex; width: 132px; height: 40px; border: 1px solid #d0d5dd; border-radius: 8px; overflow: hidden; }
+    .weight-input { width: 86px; height: 100%; border: 0; outline: 0; padding: 0 8px; color: #111827; font-size: 17px; font-weight: 700; text-align: right; }
+    .unit { flex: 1; color: #667085; font-size: 14px; text-align: center; line-height: 40px; background: #f9fafb; border-left: 1px solid #eaecf0; }
+    .cart-bar { position: fixed; right: 0; bottom: 0; left: 0; z-index: 20; padding: 10px 12px; border-top: 1px solid #e5e8ed; background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(10px); display: none; }
+    .cart-inner { display: grid; grid-template-columns: minmax(0, 1fr) 116px; gap: 12px; align-items: center; width: 100%; max-width: 480px; margin: 0 auto; }
+    .total-value { color: #111827; font-size: 22px; font-weight: 800; }
+    .submit-button { width: 116px; height: 46px; border: 0; border-radius: 8px; color: #fff; font-size: 16px; font-weight: 700; background: #0f766e; cursor: pointer; }
+    
+    /* 弹窗样式 */
+    .modal-overlay { position: fixed; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.6); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .modal { background: #fff; padding: 24px; border-radius: 12px; width: 100%; max-width: 360px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); }
+    .modal-title { margin: 0 0 16px; font-size: 18px; font-weight: 700; text-align: center; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 13px; color: #4a5568; margin-bottom: 4px; }
+    .form-input { width: 100%; height: 40px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 10px; font-size: 15px; outline: none; }
+    .modal-btn { width: 100%; height: 42px; background: #0f766e; border:0; color:#fff; font-size: 15px; font-weight:700; border-radius: 6px; margin-top: 10px; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <div id="loginOverlay" class="modal-overlay">
+    <div class="modal">
+      <h2 class="modal-title">老客户快速订货登录</h2>
+      <div class="form-group">
+        <input type="password" id="loginPwd" class="form-input" placeholder="请输入您的4位数字密码" max-length="4" inputmode="numeric">
+      </div>
+      <button class="modal-btn" onclick="executeLogin()">进入系统</button>
+    </div>
+  </div>
+
+  <div id="activeOverlay" class="modal-overlay" style="display: none;">
+    <div class="modal">
+      <h2 class="modal-title">首次登录请补全配送信息</h2>
+      <div class="form-group">
+        <label>店铺全称</label>
+        <input type="text" id="activeShop" class="form-input" placeholder="例如：迎宾路老张粮油店">
+      </div>
+      <div class="form-group">
+        <label>老板姓名</label>
+        <input type="text" id="activeBoss" class="form-input" placeholder="例如：张建国">
+      </div>
+      <div class="form-group">
+        <label>手机号</label>
+        <input type="tel" id="activePhone" class="form-input" placeholder="请输入11位手机号">
+      </div>
+      <button class="modal-btn" onclick="executeActivation()">激活并开始订货</button>
+    </div>
+  </div>
+
+  <main class="page" id="mainPage">
+    <section class="notice">
+      <h1 class="notice-title" id="welcomeTitle">店铺公告</h1>
+      <p class="notice-text">请在商品右侧直接打字输入您需要的重量，支持斤两小数（如：15.5）。</p>
+    </section>
+
+    <section class="goods-list">
+      <article class="goods-item">
+        <div><h2 class="goods-name">大米</h2><div class="goods-price" id="price-DM">¥6.00 / kg</div></div>
+        <label class="weight-field">
+          <input class="weight-input" type="number" inputmode="decimal" min="0" step="0.1" placeholder="0" id="input-DM" data-name="大米" data-baseprice="6.00" data-field="大米单价" oninput="calculateTotal()" />
+          <span class="unit">kg</span>
+        </label>
+      </article>
+
+      <article class="goods-item">
+        <div><h2 class="goods-name">面粉</h2><div class="goods-price" id="price-MF">¥5.50 / kg</div></div>
+        <label class="weight-field">
+          <input class="weight-input" type="number" inputmode="decimal" min="0" step="0.1" placeholder="0" id="input-MF" data-name="面粉" data-baseprice="5.50" data-field="面粉单价" oninput="calculateTotal()" />
+          <span class="unit">kg</span>
+        </label>
+      </article>
+
+      <article class="goods-item">
+        <div><h2 class="goods-name">货物C</h2><div class="goods-price" id="price-C">¥10.00 / kg</div></div>
+        <label class="weight-field">
+          <input class="weight-input" type="number" inputmode="decimal" min="0" step="0.1" placeholder="0" id="input-C" data-name="货物C" data-baseprice="10.00" data-field="货物C单价" oninput="calculateTotal()" />
+          <span class="unit">kg</span>
+        </label>
+      </article>
+
+      <article class="goods-item">
+        <div><h2 class="goods-name">货物D</h2><div class="goods-price" id="price-D">¥4.50 / kg</div></div>
+        <label class="weight-field">
+          <input class="weight-input" type="number" inputmode="decimal" min="0" step="0.1" placeholder="0" id="input-D" data-name="货物D" data-baseprice="4.50" data-field="货物D单价" oninput="calculateTotal()" />
+          <span class="unit">kg</span>
+        </label>
+      </article>
+
+      <article class="goods-item">
+        <div><h2 class="goods-name">货物E</h2><div class="goods-price" id="price-E">¥8.00 / kg</div></div>
+        <label class="weight-field">
+          <input class="weight-input" type="number" inputmode="decimal" min="0" step="0.1" placeholder="0" id="input-E" data-name="货物E" data-baseprice="8.00" data-field="货物E单价" oninput="calculateTotal()" />
+          <span class="unit">kg</span>
+        </label>
+      </article>
+    </section>
+  </main>
+
+  <footer class="cart-bar" id="cartBar">
+    <div class="cart-inner">
+      <div>
+        <div style="color: #667085; font-size: 12px;">当前合计金额</div>
+        <div class="total-value" id="totalAmount">¥0.00</div>
+      </div>
+      <button class="submit-button" onclick="commitOrder()">确认提交</button>
+    </div>
+  </footer>
+
+  <script>
+    // ===== 🔐 核心配置区（已成功注入您的真实自建应用凭证） =====
+    const CONFIG = {
+      APP_ID: "cli_aaaab9b27e789ce1",         
+      APP_SECRET: "Lt7sS3qxe24McHcBZsHnabMBuHxOg7fR", 
+      BASE_ID: "SCgZbHn74aHCTasOGBEcv1vunMd", 
+      TABLE_CUSTOMER: "tbl47IVlT1I5s0RA", 
+      TABLE_ORDER: "tbl5XQPmHrTpeQKN"     
+    };
+
+    let currentSession = {
+      password: "", recordId: "", customerShortName: "", storeFullName: "", bossName: "", phone: "", prices: {}
+    };
+
+    // 本地跨域获取飞书凭证
+    async function getLarkToken() {
+      let res = await fetch("https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ app_id: CONFIG.APP_ID, app_secret: CONFIG.APP_SECRET })
+      });
+      let data = await res.json();
+      return data.tenant_access_token;
+    }
+
+    // 登录执行
+    async function executeLogin() {
+      const pwd = document.getElementById("loginPwd").value.trim();
+      if(!/^\d{4}$/.test(pwd)) return alert("请输入4位数字密码");
+      
+      try {
+        const token = await getLarkToken();
+        let searchUrl = `https://open.feishu.cn/open-apis/bitable/v1/apps/${CONFIG.BASE_ID}/tables/${CONFIG.TABLE_CUSTOMER}/records/search`;
+        let res = await fetch(searchUrl, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filter: { conjunction: "and", conditions: [{ field_name: "密码", operator: "is", value: [pwd] }] }
+          })
+        });
+        let result = await res.json();
+        let record = result.data?.items?.[0];
+        
+        if(!record) return alert("密码错误或不存在该商户");
+        
+        currentSession.password = pwd;
+        currentSession.recordId = record.record_id;
+        currentSession.customerShortName = record.fields["客户简称"] || "";
+        
+        let full = record.fields["店铺全称"];
+        if(!full || (Array.isArray(full) && full.length === 0)) {
+          document.getElementById("loginOverlay").style.display = "none";
+          document.getElementById("activeOverlay").style.display = "flex";
+        } else {
+          currentSession.storeFullName = typeof full === 'string' ? full : full[0]?.text || "";
+          currentSession.bossName = record.fields["老板姓名"] || "";
+          currentSession.phone = record.fields["手机号"] || "";
+          
+          // 刷入客户各自的专属自定义单价
+          document.querySelectorAll(".weight-input").forEach(input => {
+            let fieldName = input.dataset.field;
+            if(record.fields[fieldName]) {
+              input.dataset.activeprice = record.fields[fieldName];
+              document.getElementById(`price-${input.id.split('-')[1]}`).textContent = `¥${record.fields[fieldName]} / kg (专属价)`;
+            } else {
+              input.dataset.activeprice = input.dataset.baseprice;
+            }
+          });
+          
+          enterSystem();
+        }
+      } catch(e) { alert("网络连接后台失败，请重试"); }
+    }
+
+    // 首次登录激活提交
+    async function executeActivation() {
+      const shop = document.getElementById("activeShop").value.trim();
+      const boss = document.getElementById("activeBoss").value.trim();
+      const phone = document.getElementById("activePhone").value.trim();
+      if(!shop || !boss || !/^1\d{10}$/.test(phone)) return alert("请正确填好所有配送资料");
+
+      try {
+        const token = await getLarkToken();
+        let updateUrl = `https://open.feishu.cn/open-apis/bitable/v1/apps/${CONFIG.BASE_ID}/tables/${CONFIG.TABLE_CUSTOMER}/records/${currentSession.recordId}`;
+        await fetch(updateUrl, {
+          method: "PUT",
+          headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ fields: { "店铺全称": shop, "老板姓名": boss, "手机号": phone } })
+        });
+        
+        currentSession.storeFullName = shop;
+        currentSession.bossName = boss;
+        currentSession.phone = phone;
+        
+        document.querySelectorAll(".weight-input").forEach(input => { input.dataset.activeprice = input.dataset.baseprice; });
+        
+        alert("资料激活成功！");
+        document.getElementById("activeOverlay").style.display = "none";
+        enterSystem();
+      } catch(e) { alert("激活失败，请联系老板手动补全"); }
+    }
+
+    function enterSystem() {
+      document.getElementById("loginOverlay").style.display = "none";
+      document.getElementById("mainPage").style.display = "block";
+      document.getElementById("cartBar").style.display = "block";
+      document.getElementById("welcomeTitle").textContent = `欢迎您，${currentSession.customerShortName}`;
+    }
+
+    // 实时算账
+    let finalTotal = 0;
+    function calculateTotal() {
+      let total = 0;
+      document.querySelectorAll(".weight-input").forEach(input => {
+        let weight = parseFloat(input.value) || 0;
+        let price = parseFloat(input.dataset.activeprice || input.dataset.baseprice);
+        total += weight * price;
+      });
+      finalTotal = total;
+      document.getElementById("totalAmount").textContent = `¥${total.toFixed(2)}`;
+    }
+
+    // 打包发送数据至订单表
+    async function commitOrder() {
+      if(finalTotal <= 0) return alert("请先输入您想要订购的商品重量");
+      
+      let productsList = [];
+      document.querySelectorAll(".weight-input").forEach(input => {
+        let weight = parseFloat(input.value) || 0;
+        if(weight > 0) {
+          productsList.push(`${input.dataset.name}:${weight.toFixed(1)}kg;`);
+        }
+      });
+      let detailText = productsList.join(" ");
+
+      try {
+        const token = await getLarkToken();
+        let orderUrl = `https://open.feishu.cn/open-apis/bitable/v1/apps/${CONFIG.BASE_ID}/tables/${CONFIG.TABLE_ORDER}/records`;
+        let orderNo = "WD" + Date.now();
+        
+        await fetch(orderUrl, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fields: {
+              "订单号": orderNo,
+              "密码": currentSession.password,
+              "客户简称": currentSession.customerShortName,
+              "店铺全称": currentSession.storeFullName,
+              "老板姓名": currentSession.bossName,
+              "手机号": currentSession.phone,
+              "订购详情明细": detailText,
+              "总金额": finalTotal,
+              "下单时间": Date.now(),
+              "订单状态": "待确认"
+            }
+          })
+        });
+        
+        alert(`🎉 订单提交成功！\n请按照总金额 ¥${finalTotal.toFixed(2)} 直接微信转账给老板，仓库收到后将开始分装配货！`);
+        document.querySelectorAll(".weight-input").forEach(i => i.value = "");
+        calculateTotal();
+      } catch(e) { alert("订单提交失败，请截图购物车发给老板微信！"); }
+    }
+  </script>
+</body>
+</html>
